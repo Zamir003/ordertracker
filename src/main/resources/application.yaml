@@ -1,3 +1,11 @@
 spring:
   application:
     name: ordertracker
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/ordertracker}
+    username: ${DB_USERNAME:ordertracker}
+    password: ${DB_PASSWORD:ordertracker}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
