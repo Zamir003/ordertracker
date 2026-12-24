@@ -1,10 +1,12 @@
 spring:
   application:
     name: ordertracker
+  config:
+    import: "optional:file:.env[.properties]"
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5433/ordertracker}
-    username: ${DB_USERNAME:ordertracker}
-    password: ${DB_PASSWORD:ordertracker}
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
   jpa:
     hibernate:
       ddl-auto: validate
