@@ -1,5 +1,5 @@
 /**
- * Ümumi modul: bütün modulların istifadə etdiyi xəta formatı. Heç bir moduldan asılı deyil.
+ * Ümumi modul: bütün modulların istifadə etdiyi xəta formatı və API sənədləşməsi. Heç bir moduldan asılı deyil.
  */
 @ApplicationModule(displayName = "Common", allowedDependencies = {})
 package com.devlab.ordertracker.common;
