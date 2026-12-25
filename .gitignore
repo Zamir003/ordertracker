@@ -35,3 +35,6 @@ build/
 ### Claude ###
 CLAUDE.md
 PLAN.md
+
+### Local secrets ###
+.env
