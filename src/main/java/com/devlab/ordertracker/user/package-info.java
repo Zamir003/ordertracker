@@ -1,7 +1,7 @@
 /**
- * İstifadəçi modulu: qeydiyyat, giriş, JWT və rollar. Heç bir moduldan asılı deyil.
+ * İstifadəçi modulu: qeydiyyat, giriş, JWT və rollar. Yalnız ümumi moduldan asılıdır.
  */
-@ApplicationModule(displayName = "User", allowedDependencies = {})
+@ApplicationModule(displayName = "User", allowedDependencies = "common")
 package com.devlab.ordertracker.user;
 
 import org.springframework.modulith.ApplicationModule;

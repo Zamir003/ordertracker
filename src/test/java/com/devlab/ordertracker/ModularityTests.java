@@ -13,7 +13,7 @@ class ModularityTests {
 	@Test
 	void detectsAllModules() {
 		assertThat(modules.stream().map(module -> module.getIdentifier().toString()))
-				.containsExactlyInAnyOrder("user", "order", "webhook", "notification");
+				.containsExactlyInAnyOrder("common", "user", "order", "webhook", "notification");
 	}
 
 	// Modullar arasında icazəsiz və ya dövri asılılıq varsa, test uğursuz olur
