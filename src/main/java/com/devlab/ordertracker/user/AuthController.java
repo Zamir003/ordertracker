@@ -28,4 +28,10 @@ class AuthController {
 		return UserResponse.from(authService.register(request.email(), request.password()));
 	}
 
+	@PostMapping("/login")
+	@Operation(summary = "Log in and get a JWT", description = "Returns 401 if the email or password is wrong")
+	TokenResponse login(@Valid @RequestBody LoginRequest request) {
+		return authService.login(request.email(), request.password());
+	}
+
 }
