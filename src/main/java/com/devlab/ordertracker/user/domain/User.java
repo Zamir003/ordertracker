@@ -1,4 +1,4 @@
-package com.devlab.ordertracker.user;
+package com.devlab.ordertracker.user.domain;
 
 import java.time.Instant;
 
@@ -14,7 +14,7 @@ import org.hibernate.annotations.CreationTimestamp;
 
 @Entity
 @Table(name = "users")
-class User {
+public class User {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -37,29 +37,29 @@ class User {
 	protected User() {
 	}
 
-	User(String email, String passwordHash, Role role) {
+	public User(String email, String passwordHash, Role role) {
 		this.email = email;
 		this.passwordHash = passwordHash;
 		this.role = role;
 	}
 
-	Long getId() {
+	public Long getId() {
 		return id;
 	}
 
-	String getEmail() {
+	public String getEmail() {
 		return email;
 	}
 
-	String getPasswordHash() {
+	public String getPasswordHash() {
 		return passwordHash;
 	}
 
-	Role getRole() {
+	public Role getRole() {
 		return role;
 	}
 
-	Instant getCreatedAt() {
+	public Instant getCreatedAt() {
 		return createdAt;
 	}
 

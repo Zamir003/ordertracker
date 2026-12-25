@@ -1,15 +1,17 @@
-package com.devlab.ordertracker.user;
+package com.devlab.ordertracker.user.security;
 
 import java.time.Instant;
 import java.util.Date;
 
 import javax.crypto.SecretKey;
 
+import com.devlab.ordertracker.user.domain.User;
+import com.devlab.ordertracker.user.web.TokenResponse;
 import io.jsonwebtoken.Jwts;
 import org.springframework.stereotype.Service;
 
 @Service
-class TokenService {
+public class TokenService {
 
 	private final SecretKey secretKey;
 	private final JwtProperties properties;
@@ -19,7 +21,7 @@ class TokenService {
 		this.properties = properties;
 	}
 
-	TokenResponse createToken(User user) {
+	public TokenResponse createToken(User user) {
 		Instant now = Instant.now();
 		String token = Jwts.builder()
 				.subject(user.getId().toString())

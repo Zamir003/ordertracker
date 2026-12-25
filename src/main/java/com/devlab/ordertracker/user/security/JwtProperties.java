@@ -1,4 +1,4 @@
-package com.devlab.ordertracker.user;
+package com.devlab.ordertracker.user.security;
 
 import java.time.Duration;
 

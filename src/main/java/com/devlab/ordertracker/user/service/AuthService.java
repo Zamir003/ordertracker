@@ -1,15 +1,20 @@
-package com.devlab.ordertracker.user;
+package com.devlab.ordertracker.user.service;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Optional;
 
+import com.devlab.ordertracker.user.domain.Role;
+import com.devlab.ordertracker.user.domain.User;
+import com.devlab.ordertracker.user.domain.UserRepository;
+import com.devlab.ordertracker.user.security.TokenService;
+import com.devlab.ordertracker.user.web.TokenResponse;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 @Service
-class AuthService {
+public class AuthService {
 
 	private static final int BCRYPT_MAX_BYTES = 72;
 
@@ -25,7 +30,7 @@ class AuthService {
 		this.dummyHash = passwordEncoder.encode("dummy");
 	}
 
-	User register(String email, String password) {
+	public User register(String email, String password) {
 		// "ə", "ş" kimi hərflər 2 bayt tutur, BCrypt-in limiti isə simvolla yox, baytladır
 		if (password.getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) {
 			throw new PasswordTooLongException();
@@ -44,7 +49,7 @@ class AuthService {
 		}
 	}
 
-	TokenResponse login(String email, String password) {
+	public TokenResponse login(String email, String password) {
 		Optional<User> user = userRepository.findByEmail(normalize(email));
 		// İstifadəçi tapılmasa da hash yoxlanır ki, cavabın sürətindən e-poçtun mövcudluğu bilinməsin
 		boolean passwordMatches = passwordEncoder.matches(password, user.map(User::getPasswordHash).orElse(dummyHash));
