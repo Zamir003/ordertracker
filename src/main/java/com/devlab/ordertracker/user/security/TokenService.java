@@ -2,11 +2,15 @@ package com.devlab.ordertracker.user.security;
 
 import java.time.Instant;
 import java.util.Date;
+import java.util.Optional;
 
 import javax.crypto.SecretKey;
 
+import com.devlab.ordertracker.user.domain.Role;
 import com.devlab.ordertracker.user.domain.User;
 import com.devlab.ordertracker.user.web.TokenResponse;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import org.springframework.stereotype.Service;
 
@@ -31,6 +35,17 @@ public class TokenService {
 				.signWith(secretKey, Jwts.SIG.HS256)
 				.compact();
 		return new TokenResponse(token, "Bearer", properties.expiration().toSeconds());
+	}
+
+	Optional<TokenUser> verify(String token) {
+		try {
+			Claims claims = Jwts.parser().verifyWith(secretKey).build().parseSignedClaims(token).getPayload();
+			return Optional.of(new TokenUser(
+					Long.valueOf(claims.getSubject()), Role.valueOf(claims.get("role", String.class))));
+		}
+		catch (JwtException | IllegalArgumentException | NullPointerException ex) {
+			return Optional.empty();
+		}
 	}
 
 }
