@@ -31,8 +31,7 @@ public class AuthService {
 	}
 
 	public User register(String email, String password) {
-		// "ə", "ş" kimi hərflər 2 bayt tutur, BCrypt-in limiti isə simvolla yox, baytladır
-		if (password.getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) {
+		if (exceedsBcryptLimit(password)) {
 			throw new PasswordTooLongException();
 		}
 		String normalizedEmail = normalize(email);
@@ -59,7 +58,11 @@ public class AuthService {
 		return tokenService.createToken(user.get());
 	}
 
-	private static String normalize(String email) {
+	static boolean exceedsBcryptLimit(String password) {
+		return password.getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES;
+	}
+
+	static String normalize(String email) {
 		return email.toLowerCase(Locale.ROOT);
 	}
 
