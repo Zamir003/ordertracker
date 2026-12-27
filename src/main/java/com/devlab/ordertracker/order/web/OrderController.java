@@ -1,5 +1,7 @@
 package com.devlab.ordertracker.order.web;
 
+import java.util.List;
+
 import com.devlab.ordertracker.order.service.CurrentUser;
 import com.devlab.ordertracker.order.service.OrderService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -53,6 +55,16 @@ class OrderController {
 			description = "Returns 404 if the order does not exist or belongs to another user")
 	OrderResponse get(@PathVariable Long id, Authentication authentication) {
 		return OrderResponse.from(orderService.get(id, CurrentUser.from(authentication)));
+	}
+
+	@GetMapping("/{id}/history")
+	@Operation(summary = "Get the status history of an order, oldest first",
+			description = "In the first entry fromStatus is null. "
+					+ "Returns 404 if the order does not exist or belongs to another user")
+	List<OrderStatusHistoryResponse> history(@PathVariable Long id, Authentication authentication) {
+		return orderService.getHistory(id, CurrentUser.from(authentication)).stream()
+				.map(OrderStatusHistoryResponse::from)
+				.toList();
 	}
 
 	@PutMapping("/{id}")

@@ -43,6 +43,9 @@ public class Order {
 	@OrderBy("id")
 	private List<OrderItem> items = new ArrayList<>();
 
+	@OneToMany(mappedBy = "order", cascade = CascadeType.PERSIST)
+	private List<OrderStatusHistory> statusHistory = new ArrayList<>();
+
 	@CreationTimestamp
 	@Column(nullable = false, updatable = false)
 	private Instant createdAt;
@@ -57,6 +60,7 @@ public class Order {
 	public Order(Long userId) {
 		this.userId = userId;
 		this.status = OrderStatus.PENDING_PAYMENT;
+		statusHistory.add(new OrderStatusHistory(this, null, status));
 	}
 
 	// Məhsullar yalnız bu metodla əlavə olunur ki, ümumi məbləğ həmişə düzgün qalsın
@@ -75,12 +79,13 @@ public class Order {
 		return status == OrderStatus.PENDING_PAYMENT;
 	}
 
-	public boolean isCancellable() {
-		return status == OrderStatus.PENDING_PAYMENT || status == OrderStatus.PAYMENT_FAILED;
-	}
-
-	public void cancel() {
-		status = OrderStatus.CANCELLED;
+	// Status yalnız bu metodla dəyişir ki, hər dəyişiklik yoxlansın və tarixçəyə düşsün
+	public void changeStatus(OrderStatus next) {
+		if (!status.canTransitionTo(next)) {
+			throw new IllegalStateException("Order status cannot change from " + status + " to " + next);
+		}
+		statusHistory.add(new OrderStatusHistory(this, status, next));
+		status = next;
 	}
 
 	public Long getId() {
