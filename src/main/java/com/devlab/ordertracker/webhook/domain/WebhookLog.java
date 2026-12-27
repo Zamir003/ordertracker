@@ -93,4 +93,28 @@ public class WebhookLog {
 		return orderId;
 	}
 
+	public String getEventId() {
+		return eventId;
+	}
+
+	public String getPayload() {
+		return payload;
+	}
+
+	public WebhookStatus getStatus() {
+		return status;
+	}
+
+	public String getReason() {
+		return reason;
+	}
+
+	public Instant getReceivedAt() {
+		return receivedAt;
+	}
+
+	public Instant getProcessedAt() {
+		return processedAt;
+	}
+
 }
