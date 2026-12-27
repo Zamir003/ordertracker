@@ -6,6 +6,8 @@ import java.util.Optional;
 
 import com.devlab.ordertracker.order.OrderStatus;
 import com.devlab.ordertracker.order.OrderStatusChanged;
+import com.devlab.ordertracker.order.OrderStatusUpdateResult;
+import com.devlab.ordertracker.order.OrderStatusUpdater;
 import com.devlab.ordertracker.order.domain.Order;
 import com.devlab.ordertracker.order.domain.OrderRepository;
 import com.devlab.ordertracker.order.domain.OrderStatusHistory;
@@ -22,7 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class OrderService {
+public class OrderService implements OrderStatusUpdater {
 
 	private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "createdAt", "id");
 
@@ -87,6 +89,21 @@ public class OrderService {
 			throw new OrderNotCancellableException();
 		}
 		changeStatus(order, OrderStatus.CANCELLED);
+	}
+
+	@Override
+	@Transactional
+	public OrderStatusUpdateResult updateStatus(Long orderId, OrderStatus next) {
+		Optional<Order> found = orderRepository.findById(orderId);
+		if (found.isEmpty()) {
+			return OrderStatusUpdateResult.ORDER_NOT_FOUND;
+		}
+		Order order = found.get();
+		if (!order.getStatus().canTransitionTo(next)) {
+			return OrderStatusUpdateResult.TRANSITION_NOT_ALLOWED;
+		}
+		changeStatus(order, next);
+		return OrderStatusUpdateResult.UPDATED;
 	}
 
 	private void changeStatus(Order order, OrderStatus next) {
