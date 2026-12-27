@@ -6,6 +6,7 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSourceResolvable;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -34,6 +35,16 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		ProblemDetail body = ProblemDetail.forStatusAndDetail(ex.getStatus(), ex.getMessage());
 		body.setProperty(CODE, ex.getCode());
 		return handleExceptionInternal(ex, body, new HttpHeaders(), ex.getStatus(), request);
+	}
+
+	// Eyni məlumatı eyni anda iki əməliyyat dəyişəndə (@Version) ikincisi bu xətanı alır
+	@ExceptionHandler
+	ResponseEntity<Object> handleConcurrentModification(OptimisticLockingFailureException ex, WebRequest request) {
+		HttpStatus status = HttpStatus.CONFLICT;
+		ProblemDetail body = ProblemDetail.forStatusAndDetail(status,
+				"The resource was changed by another operation, please try again");
+		body.setProperty(CODE, "CONCURRENT_MODIFICATION");
+		return handleExceptionInternal(ex, body, new HttpHeaders(), status, request);
 	}
 
 	@ExceptionHandler

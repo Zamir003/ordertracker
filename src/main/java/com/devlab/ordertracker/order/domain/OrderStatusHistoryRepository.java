@@ -1,0 +1,11 @@
+package com.devlab.ordertracker.order.domain;
+
+import java.util.List;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface OrderStatusHistoryRepository extends JpaRepository<OrderStatusHistory, Long> {
+
+	List<OrderStatusHistory> findByOrderIdOrderById(Long orderId);
+
+}
