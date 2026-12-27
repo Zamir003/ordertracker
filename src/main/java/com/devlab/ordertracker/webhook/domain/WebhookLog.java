@@ -81,6 +81,10 @@ public class WebhookLog {
 		return id;
 	}
 
+	public WebhookProvider getProvider() {
+		return provider;
+	}
+
 	public String getEventType() {
 		return eventType;
 	}

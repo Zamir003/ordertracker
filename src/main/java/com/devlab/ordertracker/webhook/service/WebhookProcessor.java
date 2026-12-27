@@ -4,6 +4,7 @@ import com.devlab.ordertracker.order.OrderStatus;
 import com.devlab.ordertracker.order.OrderStatusUpdater;
 import com.devlab.ordertracker.webhook.domain.WebhookLog;
 import com.devlab.ordertracker.webhook.domain.WebhookLogRepository;
+import com.devlab.ordertracker.webhook.domain.WebhookProvider;
 import com.devlab.ordertracker.webhook.domain.WebhookStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,7 +46,7 @@ class WebhookProcessor {
 	}
 
 	private void updateOrder(WebhookLog webhookLog) {
-		OrderStatus next = toOrderStatus(webhookLog.getEventType());
+		OrderStatus next = toOrderStatus(webhookLog.getProvider(), webhookLog.getEventType());
 		if (next == null) {
 			webhookLog.complete(WebhookStatus.IGNORED, "Unknown event type");
 			return;
@@ -66,11 +67,19 @@ class WebhookProcessor {
 		return logRepository.findById(logId).orElseThrow();
 	}
 
-	private static OrderStatus toOrderStatus(String eventType) {
-		return switch (eventType) {
-			case "payment.succeeded" -> OrderStatus.PAID;
-			case "payment.failed" -> OrderStatus.PAYMENT_FAILED;
-			default -> null;
+	// Hər provayder yalnız öz hadisələrini göndərə bilər: çatdırılma sistemi sifarişi ödənilmiş edə bilməz
+	private static OrderStatus toOrderStatus(WebhookProvider provider, String eventType) {
+		return switch (provider) {
+			case PAYMENT -> switch (eventType) {
+				case "payment.succeeded" -> OrderStatus.PAID;
+				case "payment.failed" -> OrderStatus.PAYMENT_FAILED;
+				default -> null;
+			};
+			case SHIPMENT -> switch (eventType) {
+				case "shipment.shipped" -> OrderStatus.SHIPPED;
+				case "shipment.delivered" -> OrderStatus.DELIVERED;
+				default -> null;
+			};
 		};
 	}
 
