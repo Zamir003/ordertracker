@@ -44,6 +44,10 @@ public class WebhookLog {
 	@Column(nullable = false, updatable = false)
 	private Instant receivedAt;
 
+	private String reason;
+
+	private Instant processedAt;
+
 	protected WebhookLog() {
 	}
 
@@ -67,8 +71,22 @@ public class WebhookLog {
 		return new WebhookLog(provider, WebhookStatus.REJECTED);
 	}
 
+	public void complete(WebhookStatus result, String reason) {
+		this.status = result;
+		this.reason = reason;
+		this.processedAt = Instant.now();
+	}
+
 	public Long getId() {
 		return id;
+	}
+
+	public String getEventType() {
+		return eventType;
+	}
+
+	public Long getOrderId() {
+		return orderId;
 	}
 
 }

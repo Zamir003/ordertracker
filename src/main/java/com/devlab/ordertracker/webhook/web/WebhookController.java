@@ -36,7 +36,8 @@ class WebhookController {
 	@PostMapping(path = "/payment", consumes = MediaType.APPLICATION_JSON_VALUE)
 	@ResponseStatus(HttpStatus.ACCEPTED)
 	@Operation(summary = "Receive a payment event",
-			description = "Returns 202 when the event is saved, also for a duplicate event. "
+			description = "Returns 202 when the event is saved, the order is updated asynchronously. "
+					+ "A duplicate event also gets 202 but is not processed again. "
 					+ "Returns 401 if the signature is missing or invalid",
 			requestBody = @RequestBody(required = true, content = @Content(
 					mediaType = MediaType.APPLICATION_JSON_VALUE,

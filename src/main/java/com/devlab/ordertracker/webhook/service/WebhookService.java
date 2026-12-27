@@ -24,13 +24,15 @@ public class WebhookService {
 	private final WebhookLogRepository logRepository;
 	private final JsonMapper jsonMapper;
 	private final Validator validator;
+	private final WebhookProcessor processor;
 
 	WebhookService(SignatureVerifier signatureVerifier, WebhookLogRepository logRepository, JsonMapper jsonMapper,
-			Validator validator) {
+			Validator validator, WebhookProcessor processor) {
 		this.signatureVerifier = signatureVerifier;
 		this.logRepository = logRepository;
 		this.jsonMapper = jsonMapper;
 		this.validator = validator;
+		this.processor = processor;
 	}
 
 	// İmza xam baytlara görə yoxlanır, JSON yalnız bundan sonra oxunur
@@ -52,7 +54,7 @@ public class WebhookService {
 			return;
 		}
 		try {
-			logRepository.save(webhookLog);
+			logRepository.saveAndFlush(webhookLog);
 		}
 		catch (DataIntegrityViolationException ex) {
 			// Eyni hadisə eyni anda iki dəfə gəlsə, ikincisini bazadakı UNIQUE qaydası dayandırır
@@ -60,7 +62,10 @@ public class WebhookService {
 				throw ex;
 			}
 			log.info("Duplicate {} webhook skipped", provider);
+			return;
 		}
+		// Yazı artıq bazada təsdiqlənib, emal ayrı thread-də gedir və provayder onu gözləmir
+		processor.process(webhookLog.getId());
 	}
 
 	private PaymentEventRequest parse(String payload) {
