@@ -66,6 +66,23 @@ public class Order {
 		totalAmount = totalAmount.add(item.getLineTotal());
 	}
 
+	public void clearItems() {
+		items.clear();
+		totalAmount = BigDecimal.ZERO;
+	}
+
+	public boolean isEditable() {
+		return status == OrderStatus.PENDING_PAYMENT;
+	}
+
+	public boolean isCancellable() {
+		return status == OrderStatus.PENDING_PAYMENT || status == OrderStatus.PAYMENT_FAILED;
+	}
+
+	public void cancel() {
+		status = OrderStatus.CANCELLED;
+	}
+
 	public Long getId() {
 		return id;
 	}

@@ -39,7 +39,7 @@ public class OrderItem {
 	OrderItem(Order order, String productName, BigDecimal unitPrice, int quantity) {
 		this.order = order;
 		this.productName = productName;
-		this.unitPrice = unitPrice;
+		this.unitPrice = unitPrice.setScale(2);
 		this.quantity = quantity;
 	}
 
