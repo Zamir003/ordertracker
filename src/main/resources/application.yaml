@@ -23,3 +23,4 @@ app:
     password: ${ADMIN_PASSWORD:}
   webhook:
     payment-secret: ${PAYMENT_WEBHOOK_SECRET}
+    shipment-secret: ${SHIPMENT_WEBHOOK_SECRET}

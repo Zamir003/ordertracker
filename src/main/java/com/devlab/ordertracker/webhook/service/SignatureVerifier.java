@@ -3,12 +3,15 @@ package com.devlab.ordertracker.webhook.service;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
+import java.util.EnumMap;
 import java.util.HexFormat;
 import java.util.Locale;
+import java.util.Map;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
+import com.devlab.ordertracker.webhook.domain.WebhookProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Component;
 
@@ -19,30 +22,34 @@ class SignatureVerifier {
 	private static final String ALGORITHM = "HmacSHA256";
 	private static final int MIN_SECRET_BYTES = 32;
 
-	private final SecretKeySpec paymentKey;
+	private final Map<WebhookProvider, SecretKeySpec> keys = new EnumMap<>(WebhookProvider.class);
 
 	SignatureVerifier(WebhookProperties properties) {
-		byte[] secret = properties.paymentSecret().getBytes(StandardCharsets.UTF_8);
-		if (secret.length < MIN_SECRET_BYTES) {
-			throw new IllegalStateException(
-					"PAYMENT_WEBHOOK_SECRET must be at least 32 characters, see .env.example");
-		}
-		this.paymentKey = new SecretKeySpec(secret, ALGORITHM);
+		keys.put(WebhookProvider.PAYMENT, toKey(properties.paymentSecret(), "PAYMENT_WEBHOOK_SECRET"));
+		keys.put(WebhookProvider.SHIPMENT, toKey(properties.shipmentSecret(), "SHIPMENT_WEBHOOK_SECRET"));
 	}
 
-	boolean isValidPayment(byte[] body, String signature) {
+	boolean isValid(WebhookProvider provider, byte[] body, String signature) {
 		if (signature == null) {
 			return false;
 		}
-		String expected = HexFormat.of().formatHex(sign(body));
+		String expected = HexFormat.of().formatHex(sign(keys.get(provider), body));
 		return MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
 				signature.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8));
 	}
 
-	private byte[] sign(byte[] body) {
+	private static SecretKeySpec toKey(String secret, String variableName) {
+		byte[] bytes = secret.getBytes(StandardCharsets.UTF_8);
+		if (bytes.length < MIN_SECRET_BYTES) {
+			throw new IllegalStateException(variableName + " must be at least 32 characters, see .env.example");
+		}
+		return new SecretKeySpec(bytes, ALGORITHM);
+	}
+
+	private static byte[] sign(SecretKeySpec key, byte[] body) {
 		try {
 			Mac mac = Mac.getInstance(ALGORITHM);
-			mac.init(paymentKey);
+			mac.init(key);
 			return mac.doFinal(body);
 		}
 		catch (GeneralSecurityException ex) {
