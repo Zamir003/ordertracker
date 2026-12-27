@@ -1,0 +1,77 @@
+package com.devlab.ordertracker.webhook.service;
+
+import com.devlab.ordertracker.order.OrderStatus;
+import com.devlab.ordertracker.order.OrderStatusUpdater;
+import com.devlab.ordertracker.webhook.domain.WebhookLog;
+import com.devlab.ordertracker.webhook.domain.WebhookLogRepository;
+import com.devlab.ordertracker.webhook.domain.WebhookStatus;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@Component
+class WebhookProcessor {
+
+	private static final Logger log = LoggerFactory.getLogger(WebhookProcessor.class);
+
+	private final WebhookLogRepository logRepository;
+	private final OrderStatusUpdater orderStatusUpdater;
+	private final TransactionTemplate transaction;
+
+	WebhookProcessor(WebhookLogRepository logRepository, OrderStatusUpdater orderStatusUpdater,
+			TransactionTemplate transaction) {
+		this.logRepository = logRepository;
+		this.orderStatusUpdater = orderStatusUpdater;
+		this.transaction = transaction;
+	}
+
+	// Sifariş və jurnal bir tranzaksiyada dəyişir. Xəta olsa hər ikisi geri qayıdır, FAILED isə ayrıca yazılır
+	@Async
+	public void process(Long logId) {
+		try {
+			transaction.executeWithoutResult(status -> updateOrder(find(logId)));
+		}
+		catch (OptimisticLockingFailureException ex) {
+			log.warn("Webhook {} failed: the order was changed by another operation", logId);
+			fail(logId, "The order was changed by another operation at the same time");
+		}
+		catch (RuntimeException ex) {
+			log.error("Webhook {} failed", logId, ex);
+			fail(logId, "Unexpected error, see the application log");
+		}
+	}
+
+	private void updateOrder(WebhookLog webhookLog) {
+		OrderStatus next = toOrderStatus(webhookLog.getEventType());
+		if (next == null) {
+			webhookLog.complete(WebhookStatus.IGNORED, "Unknown event type");
+			return;
+		}
+		switch (orderStatusUpdater.updateStatus(webhookLog.getOrderId(), next)) {
+			case UPDATED -> webhookLog.complete(WebhookStatus.PROCESSED, null);
+			case TRANSITION_NOT_ALLOWED -> webhookLog.complete(WebhookStatus.IGNORED,
+					"The current order status cannot change to " + next);
+			case ORDER_NOT_FOUND -> webhookLog.complete(WebhookStatus.FAILED, "Order not found");
+		}
+	}
+
+	private void fail(Long logId, String reason) {
+		transaction.executeWithoutResult(status -> find(logId).complete(WebhookStatus.FAILED, reason));
+	}
+
+	private WebhookLog find(Long logId) {
+		return logRepository.findById(logId).orElseThrow();
+	}
+
+	private static OrderStatus toOrderStatus(String eventType) {
+		return switch (eventType) {
+			case "payment.succeeded" -> OrderStatus.PAID;
+			case "payment.failed" -> OrderStatus.PAYMENT_FAILED;
+			default -> null;
+		};
+	}
+
+}
