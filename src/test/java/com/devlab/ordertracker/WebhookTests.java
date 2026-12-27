@@ -9,7 +9,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.HexFormat;
-
+import java.util.Objects;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
@@ -88,6 +88,34 @@ class WebhookTests {
 				.untilAsserted(() -> assertThat(findLogStatus("evt_test_2")).isEqualTo("PROCESSED"));
 		Order shippedOrder = orderRepository.findById(orderId).orElseThrow();
 		assertThat(shippedOrder.getStatus()).isEqualTo(OrderStatus.SHIPPED);
+	}
+
+	@Test
+	void paymentWithInvalidSignatureIsRejected() throws Exception {
+		Order newOrder = new Order(1L);
+		newOrder.addItem("Keyboard", new BigDecimal("50.00"), 1);
+		Long orderId = orderRepository.save(newOrder).getId();
+		int rejectedBefore = countRejectedPayments();
+		String body = """
+				{"eventId":"evt_test_3","type":"payment.succeeded","orderId":%d,"occurredAt":"2026-12-28T12:00:00Z"}"""
+				.formatted(orderId);
+
+		// Mesaj düzgündür, amma göndəriş sisteminin açarı ilə imzalanıb
+		mockMvc.perform(post("/api/webhooks/payment")
+						.contentType(MediaType.APPLICATION_JSON)
+						.header("X-Signature", sign(body, SHIPMENT_SECRET))
+						.content(body))
+				.andExpect(status().isUnauthorized());
+
+		// Rədd edilən mesajın eventId-si jurnala yazılmır, ona görə yazıların sayı müqayisə olunur
+		assertThat(countRejectedPayments()).isEqualTo(rejectedBefore + 1);
+		Order unchangedOrder = orderRepository.findById(orderId).orElseThrow();
+		assertThat(unchangedOrder.getStatus()).isEqualTo(OrderStatus.PENDING_PAYMENT);
+	}
+
+	private int countRejectedPayments() {
+		return Objects.requireNonNull(jdbcTemplate.queryForObject(
+				"SELECT count(*) FROM webhook_logs WHERE provider = 'PAYMENT' AND status = 'REJECTED'", Integer.class));
 	}
 
 	private String findLogStatus(String eventId) {
