@@ -23,6 +23,7 @@ class SecurityConfiguration {
 				.authorizeHttpRequests(requests -> requests
 						.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
+						.requestMatchers(HttpMethod.POST, "/api/webhooks/payment").permitAll()
 						.requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**",
 								"/v3/api-docs.yaml").permitAll()
 						.requestMatchers("/api/admin/**").hasRole("ADMIN")
