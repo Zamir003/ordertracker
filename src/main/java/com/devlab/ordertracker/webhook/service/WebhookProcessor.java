@@ -11,6 +11,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
@@ -31,7 +32,9 @@ class WebhookProcessor {
 
 	// Sifariş və jurnal bir tranzaksiyada dəyişir. Xəta olsa hər ikisi geri qayıdır, FAILED isə ayrıca yazılır
 	@Async
-	public void process(Long logId) {
+	@TransactionalEventListener
+	public void process(WebhookReceived event) {
+		Long logId = event.logId();
 		try {
 			transaction.executeWithoutResult(status -> updateOrder(find(logId)));
 		}
@@ -46,6 +49,10 @@ class WebhookProcessor {
 	}
 
 	private void updateOrder(WebhookLog webhookLog) {
+		// Event təkrar gələ bilər, artıq nəticəsi olan webhook ikinci dəfə emal edilmir
+		if (webhookLog.getStatus() != WebhookStatus.RECEIVED) {
+			return;
+		}
 		OrderStatus next = toOrderStatus(webhookLog.getProvider(), webhookLog.getEventType());
 		if (next == null) {
 			webhookLog.complete(WebhookStatus.IGNORED, "Unknown event type");

@@ -10,8 +10,10 @@ import com.devlab.ordertracker.webhook.web.WebhookEventRequest;
 import jakarta.validation.Validator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -24,15 +26,17 @@ public class WebhookService {
 	private final WebhookLogRepository logRepository;
 	private final JsonMapper jsonMapper;
 	private final Validator validator;
-	private final WebhookProcessor processor;
+	private final ApplicationEventPublisher eventPublisher;
+	private final TransactionTemplate transaction;
 
 	WebhookService(SignatureVerifier signatureVerifier, WebhookLogRepository logRepository, JsonMapper jsonMapper,
-			Validator validator, WebhookProcessor processor) {
+			Validator validator, ApplicationEventPublisher eventPublisher, TransactionTemplate transaction) {
 		this.signatureVerifier = signatureVerifier;
 		this.logRepository = logRepository;
 		this.jsonMapper = jsonMapper;
 		this.validator = validator;
-		this.processor = processor;
+		this.eventPublisher = eventPublisher;
+		this.transaction = transaction;
 	}
 
 	// İmza xam baytlara görə yoxlanır, JSON yalnız bundan sonra oxunur
@@ -54,7 +58,11 @@ public class WebhookService {
 			return;
 		}
 		try {
-			logRepository.saveAndFlush(webhookLog);
+			// Jurnal və event bir tranzaksiyada yazılır, emal commit-dən sonra ayrı thread-də gedir
+			transaction.executeWithoutResult(status -> {
+				logRepository.saveAndFlush(webhookLog);
+				eventPublisher.publishEvent(new WebhookReceived(webhookLog.getId()));
+			});
 		}
 		catch (DataIntegrityViolationException ex) {
 			// Eyni hadisə eyni anda iki dəfə gəlsə, ikincisini bazadakı UNIQUE qaydası dayandırır
@@ -62,10 +70,7 @@ public class WebhookService {
 				throw ex;
 			}
 			log.info("Duplicate {} webhook skipped", provider);
-			return;
 		}
-		// Yazı artıq bazada təsdiqlənib, emal ayrı thread-də gedir və provayder onu gözləmir
-		processor.process(webhookLog.getId());
 	}
 
 	private WebhookEventRequest parse(WebhookProvider provider, String payload) {
