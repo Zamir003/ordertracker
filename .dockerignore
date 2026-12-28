@@ -1,0 +1,9 @@
+# Parollar image-ə düşməməlidir
+.env
+.env.*
+
+# Yığmaq üçün lazım olmayan fayllar
+.git
+.idea
+target
+*.md
