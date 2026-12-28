@@ -1,13 +1,10 @@
 package com.devlab.ordertracker.webhook.domain;
 
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
-public interface WebhookLogRepository extends JpaRepository<WebhookLog, Long> {
+public interface WebhookLogRepository extends JpaRepository<WebhookLog, Long>, JpaSpecificationExecutor<WebhookLog> {
 
 	boolean existsByProviderAndEventId(WebhookProvider provider, String eventId);
-
-	Page<WebhookLog> findByStatus(WebhookStatus status, Pageable pageable);
 
 }
