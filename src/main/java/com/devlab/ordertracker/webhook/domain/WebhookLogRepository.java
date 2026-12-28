@@ -1,13 +1,21 @@
 package com.devlab.ordertracker.webhook.domain;
 
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.repository.JpaRepository;
+import java.time.Instant;
+import java.util.List;
 
-public interface WebhookLogRepository extends JpaRepository<WebhookLog, Long> {
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+
+public interface WebhookLogRepository extends JpaRepository<WebhookLog, Long>, JpaSpecificationExecutor<WebhookLog> {
 
 	boolean existsByProviderAndEventId(WebhookProvider provider, String eventId);
 
-	Page<WebhookLog> findByStatus(WebhookStatus status, Pageable pageable);
+	@Query("""
+			select new com.devlab.ordertracker.webhook.domain.WebhookStatusCount(w.provider, w.status, count(w))
+			from WebhookLog w
+			where w.receivedAt >= :since
+			group by w.provider, w.status""")
+	List<WebhookStatusCount> countByStatusSince(Instant since);
 
 }
