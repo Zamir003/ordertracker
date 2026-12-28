@@ -13,6 +13,14 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    properties:
+      # Standart olaraq vaxt limiti yoxdur, cavab verməyən server thread-i sonsuz saxlayardı
+      "[mail.smtp.connectiontimeout]": 5000
+      "[mail.smtp.timeout]": 5000
+      "[mail.smtp.writetimeout]": 5000
 
 app:
   jwt:
@@ -24,3 +32,5 @@ app:
   webhook:
     payment-secret: ${PAYMENT_WEBHOOK_SECRET}
     shipment-secret: ${SHIPMENT_WEBHOOK_SECRET}
+  notification:
+    from: ${MAIL_FROM:no-reply@ordertracker.local}
