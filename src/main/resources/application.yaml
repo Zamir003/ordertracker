@@ -25,6 +25,10 @@ spring:
     events:
       # Tətbiq dayananda yarımçıq qalan event-lər növbəti başlanğıcda yenidən emal olunur
       republish-outstanding-events-on-restart: true
+      staleness:
+        # Tətbiq təkrar göndərmənin ortasında dayansa, event ilişib qalmasın deyə yenidən uğursuz sayılır
+        resubmitted: 10m
+        check-interval: 5m
 
 app:
   jwt:
@@ -38,3 +42,6 @@ app:
     shipment-secret: ${SHIPMENT_WEBHOOK_SECRET}
   notification:
     from: ${MAIL_FROM:no-reply@ordertracker.local}
+    retry:
+      interval: 5m
+      max-attempts: 10
