@@ -9,7 +9,12 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface WebhookLogRepository extends JpaRepository<WebhookLog, Long>, JpaSpecificationExecutor<WebhookLog> {
 
-	boolean existsByProviderAndEventId(WebhookProvider provider, String eventId);
+	@Query("""
+			select count(w) > 0
+			from WebhookLog w
+			where w.provider = :provider and w.eventId = :eventId
+				and w.status <> com.devlab.ordertracker.webhook.domain.WebhookStatus.DUPLICATE""")
+	boolean existsOriginal(WebhookProvider provider, String eventId);
 
 	@Query("""
 			select new com.devlab.ordertracker.webhook.domain.WebhookStatusCount(w.provider, w.status, count(w))

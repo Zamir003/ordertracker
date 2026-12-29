@@ -12,6 +12,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.JacksonException;
@@ -42,34 +43,50 @@ public class WebhookService {
 	// İmza xam baytlara görə yoxlanır, JSON yalnız bundan sonra oxunur
 	public void receive(WebhookProvider provider, byte[] body, String signature) {
 		if (!signatureVerifier.isValid(provider, body, signature)) {
-			logRepository.save(WebhookLog.rejected(provider));
+			logRepository.save(WebhookLog.rejected(provider, HttpStatus.UNAUTHORIZED.value()));
 			log.warn("{} webhook rejected: invalid signature", provider);
 			throw new InvalidSignatureException();
 		}
 		String payload = new String(body, StandardCharsets.UTF_8);
-		WebhookEventRequest event = parse(provider, payload);
-		save(WebhookLog.received(provider, event.eventId(), event.type(), event.orderId(), payload),
-				provider, event.eventId());
+		WebhookEventRequest event = parseOrLogInvalid(provider, payload);
+		save(provider, event, payload);
 	}
 
-	private void save(WebhookLog webhookLog, WebhookProvider provider, String eventId) {
-		if (logRepository.existsByProviderAndEventId(provider, eventId)) {
-			log.info("Duplicate {} webhook skipped", provider);
+	private void save(WebhookProvider provider, WebhookEventRequest event, String payload) {
+		if (logRepository.existsOriginal(provider, event.eventId())) {
+			saveDuplicate(provider, event, payload);
 			return;
 		}
 		try {
 			// Jurnal və event bir tranzaksiyada yazılır, emal commit-dən sonra ayrı thread-də gedir
 			transaction.executeWithoutResult(status -> {
-				logRepository.saveAndFlush(webhookLog);
+				WebhookLog webhookLog = logRepository.saveAndFlush(WebhookLog.received(provider, event.eventId(),
+						event.type(), event.orderId(), payload, HttpStatus.ACCEPTED.value()));
 				eventPublisher.publishEvent(new WebhookReceived(webhookLog.getId()));
 			});
 		}
 		catch (DataIntegrityViolationException ex) {
 			// Eyni hadisə eyni anda iki dəfə gəlsə, ikincisini bazadakı UNIQUE qaydası dayandırır
-			if (!logRepository.existsByProviderAndEventId(provider, eventId)) {
+			if (!logRepository.existsOriginal(provider, event.eventId())) {
 				throw ex;
 			}
-			log.info("Duplicate {} webhook skipped", provider);
+			saveDuplicate(provider, event, payload);
+		}
+	}
+
+	private void saveDuplicate(WebhookProvider provider, WebhookEventRequest event, String payload) {
+		logRepository.save(WebhookLog.duplicate(provider, event.eventId(), event.type(), event.orderId(), payload,
+				HttpStatus.ACCEPTED.value()));
+		log.info("Duplicate {} webhook skipped", provider);
+	}
+
+	private WebhookEventRequest parseOrLogInvalid(WebhookProvider provider, String payload) {
+		try {
+			return parse(provider, payload);
+		}
+		catch (InvalidPayloadException ex) {
+			logRepository.save(WebhookLog.invalid(provider, payload, ex.getMessage(), HttpStatus.BAD_REQUEST.value()));
+			throw ex;
 		}
 	}
 

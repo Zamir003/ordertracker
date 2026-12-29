@@ -15,6 +15,8 @@ import com.devlab.ordertracker.order.domain.OrderStatusHistoryRepository;
 import com.devlab.ordertracker.order.web.OrderRequest;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -22,10 +24,13 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class OrderService implements OrderStatusUpdater {
 
+	private static final Logger log = LoggerFactory.getLogger(OrderService.class);
 	private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "createdAt", "id");
 
 	private final OrderRepository orderRepository;
@@ -45,7 +50,9 @@ public class OrderService implements OrderStatusUpdater {
 	public Order create(OrderRequest request, CurrentUser user) {
 		Order order = new Order(user.id());
 		addItems(order, request);
-		return orderRepository.save(order);
+		Order saved = orderRepository.save(order);
+		logAfterCommit("Order {} created by user {}", saved.getId(), user.id());
+		return saved;
 	}
 
 	@Transactional(readOnly = true)
@@ -79,6 +86,7 @@ public class OrderService implements OrderStatusUpdater {
 		entityManager.lock(order, LockModeType.OPTIMISTIC_FORCE_INCREMENT);
 		order.clearItems();
 		addItems(order, request);
+		logAfterCommit("Order {} edited by user {}", order.getId(), user.id());
 		return order;
 	}
 
@@ -111,6 +119,19 @@ public class OrderService implements OrderStatusUpdater {
 		order.changeStatus(next);
 		eventPublisher.publishEvent(
 				new OrderStatusChanged(order.getId(), order.getUserId(), previous, next, Instant.now()));
+		logAfterCommit("Order {} status changed from {} to {}", order.getId(), previous, next);
+	}
+
+	// Commit alınmasa dəyişiklik geri qayıdır, ona görə log yalnız uğurlu commit-dən sonra yazılır
+	private static void logAfterCommit(String message, Object... arguments) {
+		TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+
+			@Override
+			public void afterCommit() {
+				log.info(message, arguments);
+			}
+
+		});
 	}
 
 	private static Order requireVisible(Optional<Order> order, CurrentUser user) {

@@ -1,5 +1,8 @@
 package com.devlab.ordertracker.webhook.service;
 
+import java.time.Duration;
+import java.util.Optional;
+
 import com.devlab.ordertracker.order.OrderStatus;
 import com.devlab.ordertracker.order.OrderStatusUpdater;
 import com.devlab.ordertracker.webhook.domain.WebhookLog;
@@ -18,6 +21,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 class WebhookProcessor {
 
 	private static final Logger log = LoggerFactory.getLogger(WebhookProcessor.class);
+	private static final int MAX_ATTEMPTS = 3;
+	private static final Duration RETRY_DELAY = Duration.ofMillis(100);
 
 	private final WebhookLogRepository logRepository;
 	private final OrderStatusUpdater orderStatusUpdater;
@@ -36,7 +41,7 @@ class WebhookProcessor {
 	public void process(WebhookReceived event) {
 		Long logId = event.logId();
 		try {
-			transaction.executeWithoutResult(status -> updateOrder(find(logId)));
+			updateOrderWithRetry(logId);
 		}
 		catch (OptimisticLockingFailureException ex) {
 			log.warn("Webhook {} failed: the order was changed by another operation", logId);
@@ -48,15 +53,55 @@ class WebhookProcessor {
 		}
 	}
 
-	private void updateOrder(WebhookLog webhookLog) {
+	// Hər cəhd yeni tranzaksiyadır ki, sifariş bazadan təzədən oxunsun. Sonuncu cəhdin xətası yuxarı ötürülür
+	private void updateOrderWithRetry(Long logId) {
+		for (int attempt = 1;; attempt++) {
+			try {
+				Optional<WebhookLog> completed = transaction.execute(status -> updateOrder(find(logId)));
+				completed.ifPresent(WebhookProcessor::logResult);
+				return;
+			}
+			catch (OptimisticLockingFailureException ex) {
+				if (attempt >= MAX_ATTEMPTS || !pauseBeforeRetry()) {
+					throw ex;
+				}
+				log.info("Retrying webhook {} after attempt {}: the order was changed by another operation", logId,
+						attempt);
+			}
+		}
+	}
+
+	// Tətbiq dayanarkən gözləmə kəsilə bilər, onda yeni cəhd başlamır
+	private static boolean pauseBeforeRetry() {
+		try {
+			Thread.sleep(RETRY_DELAY);
+			return true;
+		}
+		catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+			return false;
+		}
+	}
+
+	// Yalnız commit-dən sonra çağırılır ki, geri qaytarılan nəticə loga düşməsin
+	private static void logResult(WebhookLog webhookLog) {
+		switch (webhookLog.getStatus()) {
+			case PROCESSED -> log.info("Webhook {} processed: order {}", webhookLog.getId(), webhookLog.getOrderId());
+			case IGNORED -> log.info("Webhook {} ignored: {}", webhookLog.getId(), webhookLog.getReason());
+			default -> log.warn("Webhook {} failed: {}", webhookLog.getId(), webhookLog.getReason());
+		}
+	}
+
+	// Bu çağırışda emal olunan webhook-u qaytarır, əvvəldən nəticəsi varsa boş qaytarır
+	private Optional<WebhookLog> updateOrder(WebhookLog webhookLog) {
 		// Event təkrar gələ bilər, artıq nəticəsi olan webhook ikinci dəfə emal edilmir
 		if (webhookLog.getStatus() != WebhookStatus.RECEIVED) {
-			return;
+			return Optional.empty();
 		}
 		OrderStatus next = toOrderStatus(webhookLog.getProvider(), webhookLog.getEventType());
 		if (next == null) {
 			webhookLog.complete(WebhookStatus.IGNORED, "Unknown event type");
-			return;
+			return Optional.of(webhookLog);
 		}
 		switch (orderStatusUpdater.updateStatus(webhookLog.getOrderId(), next)) {
 			case UPDATED -> webhookLog.complete(WebhookStatus.PROCESSED, null);
@@ -64,6 +109,7 @@ class WebhookProcessor {
 					"The current order status cannot change to " + next);
 			case ORDER_NOT_FOUND -> webhookLog.complete(WebhookStatus.FAILED, "Order not found");
 		}
+		return Optional.of(webhookLog);
 	}
 
 	private void fail(Long logId, String reason) {
