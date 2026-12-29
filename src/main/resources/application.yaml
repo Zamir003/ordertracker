@@ -21,6 +21,10 @@ spring:
       "[mail.smtp.connectiontimeout]": 5000
       "[mail.smtp.timeout]": 5000
       "[mail.smtp.writetimeout]": 5000
+  task:
+    execution:
+      # WebSocket öz thread pool-larını yaradır, onda Spring Boot @Async üçün olanı yaratmır.
+      mode: force
   modulith:
     events:
       # Tətbiq dayananda yarımçıq qalan event-lər növbəti başlanğıcda yenidən emal olunur
@@ -31,6 +35,8 @@ spring:
         check-interval: 5m
 
 app:
+  web:
+    allowed-origins: ${ALLOWED_ORIGINS:http://localhost:3000}
   jwt:
     secret: ${JWT_SECRET}
     expiration: 1h
