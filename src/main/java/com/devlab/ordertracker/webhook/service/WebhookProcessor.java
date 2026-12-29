@@ -1,5 +1,7 @@
 package com.devlab.ordertracker.webhook.service;
 
+import java.time.Duration;
+
 import com.devlab.ordertracker.order.OrderStatus;
 import com.devlab.ordertracker.order.OrderStatusUpdater;
 import com.devlab.ordertracker.webhook.domain.WebhookLog;
@@ -18,6 +20,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 class WebhookProcessor {
 
 	private static final Logger log = LoggerFactory.getLogger(WebhookProcessor.class);
+	private static final int MAX_ATTEMPTS = 3;
+	private static final Duration RETRY_DELAY = Duration.ofMillis(100);
 
 	private final WebhookLogRepository logRepository;
 	private final OrderStatusUpdater orderStatusUpdater;
@@ -36,7 +40,7 @@ class WebhookProcessor {
 	public void process(WebhookReceived event) {
 		Long logId = event.logId();
 		try {
-			transaction.executeWithoutResult(status -> updateOrder(find(logId)));
+			updateOrderWithRetry(logId);
 		}
 		catch (OptimisticLockingFailureException ex) {
 			log.warn("Webhook {} failed: the order was changed by another operation", logId);
@@ -45,6 +49,35 @@ class WebhookProcessor {
 		catch (RuntimeException ex) {
 			log.error("Webhook {} failed", logId, ex);
 			fail(logId, "Unexpected error, see the application log");
+		}
+	}
+
+	// Hər cəhd yeni tranzaksiyadır ki, sifariş bazadan təzədən oxunsun. Sonuncu cəhdin xətası yuxarı ötürülür
+	private void updateOrderWithRetry(Long logId) {
+		for (int attempt = 1;; attempt++) {
+			try {
+				transaction.executeWithoutResult(status -> updateOrder(find(logId)));
+				return;
+			}
+			catch (OptimisticLockingFailureException ex) {
+				if (attempt >= MAX_ATTEMPTS || !pauseBeforeRetry()) {
+					throw ex;
+				}
+				log.info("Retrying webhook {} after attempt {}: the order was changed by another operation", logId,
+						attempt);
+			}
+		}
+	}
+
+	// Tətbiq dayanarkən gözləmə kəsilə bilər, onda yeni cəhd başlamır
+	private static boolean pauseBeforeRetry() {
+		try {
+			Thread.sleep(RETRY_DELAY);
+			return true;
+		}
+		catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+			return false;
 		}
 	}
 
