@@ -16,6 +16,8 @@ import org.hibernate.annotations.CreationTimestamp;
 @Table(name = "webhook_logs")
 public class WebhookLog {
 
+	private static final int MAX_REASON_LENGTH = 255;
+
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
@@ -40,6 +42,9 @@ public class WebhookLog {
 	@Column(nullable = false, length = 20)
 	private WebhookStatus status;
 
+	@Column(nullable = false, updatable = false)
+	private Integer responseStatus;
+
 	@CreationTimestamp
 	@Column(nullable = false, updatable = false)
 	private Instant receivedAt;
@@ -51,14 +56,29 @@ public class WebhookLog {
 	protected WebhookLog() {
 	}
 
-	private WebhookLog(WebhookProvider provider, WebhookStatus status) {
+	private WebhookLog(WebhookProvider provider, WebhookStatus status, int responseStatus) {
 		this.provider = provider;
 		this.status = status;
+		this.responseStatus = responseStatus;
 	}
 
 	public static WebhookLog received(WebhookProvider provider, String eventId, String eventType, Long orderId,
-			String payload) {
-		WebhookLog log = new WebhookLog(provider, WebhookStatus.RECEIVED);
+			String payload, int responseStatus) {
+		return withEvent(WebhookStatus.RECEIVED, provider, eventId, eventType, orderId, payload, responseStatus);
+	}
+
+	// Yalnız qeyddir, emal olunmur. Məzmun da saxlanılır, çünki eyni ID ilə fərqli məzmun gələ bilər
+	public static WebhookLog duplicate(WebhookProvider provider, String eventId, String eventType, Long orderId,
+			String payload, int responseStatus) {
+		WebhookLog log = withEvent(WebhookStatus.DUPLICATE, provider, eventId, eventType, orderId, payload,
+				responseStatus);
+		log.reason = "The event was already received";
+		return log;
+	}
+
+	private static WebhookLog withEvent(WebhookStatus status, WebhookProvider provider, String eventId,
+			String eventType, Long orderId, String payload, int responseStatus) {
+		WebhookLog log = new WebhookLog(provider, status, responseStatus);
 		log.eventId = eventId;
 		log.eventType = eventType;
 		log.orderId = orderId;
@@ -67,8 +87,17 @@ public class WebhookLog {
 	}
 
 	// Saxta sorğunun məzmunu saxlanılmır: onun event ID-si əsl hadisəni bloklaya, mətni isə bazanı doldura bilərdi
-	public static WebhookLog rejected(WebhookProvider provider) {
-		return new WebhookLog(provider, WebhookStatus.REJECTED);
+	public static WebhookLog rejected(WebhookProvider provider, int responseStatus) {
+		return new WebhookLog(provider, WebhookStatus.REJECTED, responseStatus);
+	}
+
+	// Event ID yazılmır: provayder səhvi düzəldib eyni ID ilə göndərsə, düzgün webhook dublikat sayılardı
+	public static WebhookLog invalid(WebhookProvider provider, String payload, String reason, int responseStatus) {
+		WebhookLog log = new WebhookLog(provider, WebhookStatus.INVALID, responseStatus);
+		// PostgreSQL mətndə sıfır simvolunu saxlaya bilmir
+		log.payload = payload.replace('\0', '\uFFFD');
+		log.reason = reason.length() > MAX_REASON_LENGTH ? reason.substring(0, MAX_REASON_LENGTH) : reason;
+		return log;
 	}
 
 	public void complete(WebhookStatus result, String reason) {
@@ -103,6 +132,10 @@ public class WebhookLog {
 
 	public WebhookStatus getStatus() {
 		return status;
+	}
+
+	public Integer getResponseStatus() {
+		return responseStatus;
 	}
 
 	public String getReason() {
