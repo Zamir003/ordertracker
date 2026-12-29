@@ -41,14 +41,15 @@ public class TokenService implements AccessTokenVerifier {
 
 	@Override
 	public Optional<AuthenticatedUser> verifyAccessToken(String token) {
-		return verify(token).map(user -> new AuthenticatedUser(user.id(), user.role() == Role.ADMIN));
+		return verify(token).map(user -> new AuthenticatedUser(user.id(), user.role() == Role.ADMIN, user.expiresAt()));
 	}
 
 	Optional<TokenUser> verify(String token) {
 		try {
 			Claims claims = Jwts.parser().verifyWith(secretKey).build().parseSignedClaims(token).getPayload();
 			return Optional.of(new TokenUser(
-					Long.valueOf(claims.getSubject()), Role.valueOf(claims.get("role", String.class))));
+					Long.valueOf(claims.getSubject()), Role.valueOf(claims.get("role", String.class)),
+					claims.getExpiration().toInstant()));
 		}
 		catch (JwtException | IllegalArgumentException | NullPointerException ex) {
 			return Optional.empty();

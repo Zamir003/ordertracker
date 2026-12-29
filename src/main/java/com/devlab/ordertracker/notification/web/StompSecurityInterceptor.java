@@ -20,9 +20,11 @@ class StompSecurityInterceptor implements ChannelInterceptor {
 	private static final String BEARER_PREFIX = "Bearer ";
 
 	private final AccessTokenVerifier tokenVerifier;
+	private final WebSocketSessionExpiry sessionExpiry;
 
-	StompSecurityInterceptor(AccessTokenVerifier tokenVerifier) {
+	StompSecurityInterceptor(AccessTokenVerifier tokenVerifier, WebSocketSessionExpiry sessionExpiry) {
 		this.tokenVerifier = tokenVerifier;
+		this.sessionExpiry = sessionExpiry;
 	}
 
 	@Override
@@ -37,7 +39,7 @@ class StompSecurityInterceptor implements ChannelInterceptor {
 			return message;
 		}
 		switch (command) {
-			case CONNECT -> accessor.setUser(authenticate(accessor));
+			case CONNECT -> connect(accessor);
 			case SUBSCRIBE -> checkSubscription(accessor);
 			case UNSUBSCRIBE, DISCONNECT -> {
 			}
@@ -45,6 +47,16 @@ class StompSecurityInterceptor implements ChannelInterceptor {
 			default -> throw new MessageDeliveryException("The " + command + " command is not allowed");
 		}
 		return message;
+	}
+
+	// Bir bağlantı bir token-ə aiddir: ikinci CONNECT sahibini dəyişər, əvvəlki sahibin abunəlikləri isə qalardı
+	private void connect(StompHeaderAccessor accessor) {
+		if (accessor.getUser() instanceof WebSocketUser) {
+			throw new MessageDeliveryException("The session is already connected");
+		}
+		WebSocketUser user = authenticate(accessor);
+		accessor.setUser(user);
+		sessionExpiry.closeAt(accessor.getSessionId(), user.expiresAt());
 	}
 
 	private WebSocketUser authenticate(StompHeaderAccessor accessor) {
