@@ -1,6 +1,7 @@
 package com.devlab.ordertracker.webhook.service;
 
 import java.time.Duration;
+import java.util.Optional;
 
 import com.devlab.ordertracker.order.OrderStatus;
 import com.devlab.ordertracker.order.OrderStatusUpdater;
@@ -56,7 +57,8 @@ class WebhookProcessor {
 	private void updateOrderWithRetry(Long logId) {
 		for (int attempt = 1;; attempt++) {
 			try {
-				transaction.executeWithoutResult(status -> updateOrder(find(logId)));
+				Optional<WebhookLog> completed = transaction.execute(status -> updateOrder(find(logId)));
+				completed.ifPresent(WebhookProcessor::logResult);
 				return;
 			}
 			catch (OptimisticLockingFailureException ex) {
@@ -81,15 +83,25 @@ class WebhookProcessor {
 		}
 	}
 
-	private void updateOrder(WebhookLog webhookLog) {
+	// Yalnız commit-dən sonra çağırılır ki, geri qaytarılan nəticə loga düşməsin
+	private static void logResult(WebhookLog webhookLog) {
+		switch (webhookLog.getStatus()) {
+			case PROCESSED -> log.info("Webhook {} processed: order {}", webhookLog.getId(), webhookLog.getOrderId());
+			case IGNORED -> log.info("Webhook {} ignored: {}", webhookLog.getId(), webhookLog.getReason());
+			default -> log.warn("Webhook {} failed: {}", webhookLog.getId(), webhookLog.getReason());
+		}
+	}
+
+	// Bu çağırışda emal olunan webhook-u qaytarır, əvvəldən nəticəsi varsa boş qaytarır
+	private Optional<WebhookLog> updateOrder(WebhookLog webhookLog) {
 		// Event təkrar gələ bilər, artıq nəticəsi olan webhook ikinci dəfə emal edilmir
 		if (webhookLog.getStatus() != WebhookStatus.RECEIVED) {
-			return;
+			return Optional.empty();
 		}
 		OrderStatus next = toOrderStatus(webhookLog.getProvider(), webhookLog.getEventType());
 		if (next == null) {
 			webhookLog.complete(WebhookStatus.IGNORED, "Unknown event type");
-			return;
+			return Optional.of(webhookLog);
 		}
 		switch (orderStatusUpdater.updateStatus(webhookLog.getOrderId(), next)) {
 			case UPDATED -> webhookLog.complete(WebhookStatus.PROCESSED, null);
@@ -97,6 +109,7 @@ class WebhookProcessor {
 					"The current order status cannot change to " + next);
 			case ORDER_NOT_FOUND -> webhookLog.complete(WebhookStatus.FAILED, "Order not found");
 		}
+		return Optional.of(webhookLog);
 	}
 
 	private void fail(Long logId, String reason) {
