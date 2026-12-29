@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 
 import com.devlab.ordertracker.order.domain.OrderExportRow;
+import com.devlab.ordertracker.order.domain.OrderStatusHistoryExportRow;
 import com.devlab.ordertracker.order.service.CurrentUser;
 import com.devlab.ordertracker.order.service.OrderExportService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -49,6 +50,23 @@ class OrderExportController {
 					row.unitPrice(), row.quantity(), row.lineTotal());
 		}
 		return csvFile("orders.csv", csv);
+	}
+
+	@GetMapping(path = "/history", produces = TEXT_CSV)
+	@Operation(summary = "Export the status history of orders as CSV, one row per status change",
+			description = "Contains the same orders as the order export: the dates filter by the date the order was "
+					+ "created, not by the date of the change. In the first row of an order from_status is empty. "
+					+ "Without dates the last 30 days are exported. Returns 400 if there are more than 10000 rows")
+	ResponseEntity<byte[]> exportHistory(
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+			Authentication authentication) {
+		CsvWriter csv = new CsvWriter("order_id", "from_status", "to_status", "changed_at");
+		for (OrderStatusHistoryExportRow row : exportService.exportHistory(from, to,
+				CurrentUser.from(authentication))) {
+			csv.writeRow(row.orderId(), row.fromStatus(), row.toStatus(), row.changedAt());
+		}
+		return csvFile("order-status-history.csv", csv);
 	}
 
 	private static ResponseEntity<byte[]> csvFile(String filename, CsvWriter csv) {

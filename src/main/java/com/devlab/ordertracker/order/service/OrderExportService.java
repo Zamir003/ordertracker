@@ -7,6 +7,8 @@ import java.util.List;
 
 import com.devlab.ordertracker.order.domain.OrderExportRow;
 import com.devlab.ordertracker.order.domain.OrderRepository;
+import com.devlab.ordertracker.order.domain.OrderStatusHistoryExportRow;
+import com.devlab.ordertracker.order.domain.OrderStatusHistoryRepository;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,18 +19,30 @@ public class OrderExportService {
 
 	private static final int MAX_ROWS = 10_000;
 	private static final int DEFAULT_DAYS = 30;
+	// Bir sətir artıq istənilir ki, limitin keçildiyi bilinsin və fayl səssizcə yarımçıq qalmasın
+	private static final Limit QUERY_LIMIT = Limit.of(MAX_ROWS + 1);
 
 	private final OrderRepository orderRepository;
+	private final OrderStatusHistoryRepository historyRepository;
 
-	OrderExportService(OrderRepository orderRepository) {
+	OrderExportService(OrderRepository orderRepository, OrderStatusHistoryRepository historyRepository) {
 		this.orderRepository = orderRepository;
+		this.historyRepository = historyRepository;
 	}
 
 	public List<OrderExportRow> exportOrders(LocalDate from, LocalDate to, CurrentUser user) {
 		Period period = Period.of(from, to);
-		// Bir sətir artıq istənilir ki, limitin keçildiyi bilinsin və fayl səssizcə yarımçıq qalmasın
-		List<OrderExportRow> rows = orderRepository.findExportRows(period.start(), period.end(), user.admin(),
-				user.id(), Limit.of(MAX_ROWS + 1));
+		return requireWithinLimit(orderRepository.findExportRows(period.start(), period.end(), user.admin(),
+				user.id(), QUERY_LIMIT));
+	}
+
+	public List<OrderStatusHistoryExportRow> exportHistory(LocalDate from, LocalDate to, CurrentUser user) {
+		Period period = Period.of(from, to);
+		return requireWithinLimit(historyRepository.findExportRows(period.start(), period.end(), user.admin(),
+				user.id(), QUERY_LIMIT));
+	}
+
+	private static <T> List<T> requireWithinLimit(List<T> rows) {
 		if (rows.size() > MAX_ROWS) {
 			throw new ExportTooLargeException(MAX_ROWS);
 		}
